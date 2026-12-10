@@ -1,5 +1,9 @@
 package com.gv.app.ui.calendar
 
+import androidx.compose.foundation.shape.CircleShape
+import com.gv.app.domain.model.CalendarEvent
+import com.gv.app.domain.model.PlanBlockResponse
+import com.gv.app.ui.tasks.PlanBlockSheet
 import com.gv.app.ui.common.SmallButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,12 +104,12 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                         state = state,
                         onSelectDay = vm::openDayInMonth,
                         onOpenDay = vm::openDay,
-                        onItemClick = { item -> item.event?.let { sheet = CalendarSheet.Event(EventSheetTarget.Existing(it)) } },
+                        onItemClick = { item -> sheet = sheetFor(item) },
                     )
 
                     CalendarViewMode.WEEK, CalendarViewMode.DAY -> TimeGridView(
                         state = state,
-                        onItemClick = { item -> item.event?.let { sheet = CalendarSheet.Event(EventSheetTarget.Existing(it)) } },
+                        onItemClick = { item -> sheet = sheetFor(item) },
                         onCreateAt = { day, hour ->
                             sheet = CalendarSheet.Event(EventSheetTarget.New(day, hour))
                         },
@@ -126,17 +130,31 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
     when (val open = sheet) {
         is CalendarSheet.Panel -> CalendarsSheet(freeBusy = state.freeBusy, onDismiss = { sheet = null })
 
-        is CalendarSheet.Event -> EventSheet(
-            target = open.target,
+        is CalendarSheet.Event -> {
+            val event = (open.target as? EventSheetTarget.Existing)?.event
+            val linked = event?.let(state::linkedTo)
+            EventSheet(
+                target = open.target,
+                vm = vm,
+                linked = linked,
+                candidates = if (event != null && linked == null) state.candidatesFor(event) else emptyList(),
+                onPlan = { sheet = CalendarSheet.EventPlan(it, state.linkedTo(it)) },
+                onDismiss = { sheet = null },
+            )
+        }
+
+        is CalendarSheet.EventPlan -> EventPlanSheet(
+            event = open.event,
+            block = open.block,
             vm = vm,
-            hasPlan = (open.target as? EventSheetTarget.Existing)?.event?.let { state.hasPlan(it.id) } == true,
-            onCreatePlan = { sheet = CalendarSheet.PlanFromEvent(it) },
             onDismiss = { sheet = null },
         )
 
-        is CalendarSheet.PlanFromEvent -> PlanFromEventSheet(
-            event = open.event,
-            vm = vm,
+        is CalendarSheet.Block -> PlanBlockSheet(
+            block = open.block,
+            date = state.anchor,
+            writes = vm,
+            loadTasks = vm::pickerTasks,
             onDismiss = { sheet = null },
         )
 
@@ -147,8 +165,17 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
 private sealed interface CalendarSheet {
     data object Panel : CalendarSheet
     data class Event(val target: EventSheetTarget) : CalendarSheet
-    data class PlanFromEvent(val event: com.gv.app.domain.model.CalendarEvent) : CalendarSheet
+    /** The event's plan: create one, or edit [block], the one linked to it. */
+    data class EventPlan(val event: CalendarEvent, val block: PlanBlockResponse?) : CalendarSheet
+    /** A plan block with no event: the same block editor as Tasks. */
+    data class Block(val block: PlanBlockResponse) : CalendarSheet
 }
+
+/** An item opens its event when it has one (a plan block linked to an event opens the event,
+ *  as on the web), otherwise its plan block. */
+private fun sheetFor(item: AgendaItem): CalendarSheet? =
+    item.event?.let { CalendarSheet.Event(EventSheetTarget.Existing(it)) }
+        ?: item.block?.let { CalendarSheet.Block(it) }
 
 @Composable
 private fun CalendarHeader(
@@ -214,6 +241,11 @@ private fun CalendarHeader(
                     active = source == state.source,
                     onClick = { vm.setSource(source) },
                     modifier = Modifier.weight(1f),
+                    dots = when (source) {
+                        CalendarSource.EVENTS -> listOf(kindColor(ItemKind.EVENT))
+                        CalendarSource.PLANS -> listOf(kindColor(ItemKind.PLAN))
+                        CalendarSource.BOTH -> listOf(kindColor(ItemKind.EVENT), kindColor(ItemKind.PLAN))
+                    },
                 )
             }
         }
@@ -252,9 +284,11 @@ private fun ModeChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Colour dots before the label: the legend for what the chip shows. */
+    dots: List<Color> = emptyList(),
 ) {
     val spacing = LocalSpacing.current
-    Box(
+    Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (active) GvColors.Primary.copy(alpha = 0.18f) else Color.Transparent)
@@ -265,8 +299,12 @@ private fun ModeChip(
             )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = spacing.md),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        dots.forEach { c ->
+            Box(Modifier.padding(end = 4.dp).size(7.dp).clip(CircleShape).background(c))
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,

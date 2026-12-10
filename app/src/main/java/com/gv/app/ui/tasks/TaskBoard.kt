@@ -1,6 +1,7 @@
 package com.gv.app.ui.tasks
 
 import com.gv.app.domain.model.ActiveTreeNode
+import com.gv.app.domain.model.DueSoonSlack
 import com.gv.app.domain.model.TaskByDueDateResponse
 import java.time.LocalDate
 
@@ -32,6 +33,8 @@ data class DueSoonView(
     /** Tasks due today or earlier — the count next to the title. */
     val dueTodayCount: Int,
     val projectOptions: List<ProjectOption>,
+    /** Today's free hours ("3h free" / "2h over"), beside the heading. Null until first loaded. */
+    val slack: SlackChip? = null,
 ) {
     val shown: Int get() = groups.sumOf { it.tasks.size }
     val hasMore: Boolean get() = shown < total
@@ -43,6 +46,8 @@ data class DueSoonView(
  * Tiering happens *before* folding so an urgent task ranked low in plain date order is not
  * cut off by the fold.
  *
+ * Blocked tasks are left out, as on the web: they appear on their blocker's card instead.
+ *
  * [pendingTasks] are ones finished a moment ago and waiting on the re-read that confirms it.
  */
 fun buildDueSoonView(
@@ -51,12 +56,14 @@ fun buildDueSoonView(
     filters: BoardFilters,
     pendingTasks: Set<Int>,
     today: LocalDate = LocalDate.now(),
+    slack: DueSoonSlack? = null,
 ): DueSoonView {
     val projectIds = filters.dueProject?.let { collectProjectIds(tree, it) }
     val filtered = tasks
         .asSequence()
         .filter { filters.duePriority == null || it.priority <= filters.duePriority }
-        .filter { it.id !in pendingTasks }
+        // A blocked task cannot be worked yet; it is listed on the card of the task that unblocks it.
+        .filter { !it.blocked && it.id !in pendingTasks }
         .filter { projectIds == null || (it.project_id != null && it.project_id in projectIds) }
         .toList()
 
@@ -66,5 +73,6 @@ fun buildDueSoonView(
         total = filtered.size,
         dueTodayCount = filtered.count { t -> dueDateOf(t)?.let { it <= todayKey } == true },
         projectOptions = flattenProjects(tree),
+        slack = buildSlackChip(slack),
     )
 }

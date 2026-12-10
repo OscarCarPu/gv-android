@@ -93,7 +93,7 @@ class TasksViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loaded(data: TasksData, f: BoardFilters, pt: Set<Int>, pp: Set<Int>) = TasksUiState.Loaded(
         data = data,
-        due = buildDueSoonView(data.byDueDate, data.tree, f, pt),
+        due = buildDueSoonView(data.byDueDate, data.tree, f, pt, slack = data.slack),
         tree = filterTree(data.tree, f.treePriority, pt, pp),
         filters = f,
     )

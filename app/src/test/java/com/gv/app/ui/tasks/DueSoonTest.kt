@@ -1,5 +1,7 @@
 package com.gv.app.ui.tasks
 
+import com.gv.app.domain.model.DepRemaining
+import com.gv.app.domain.model.DueSoonSlack
 import com.gv.app.domain.model.TaskByDueDateResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -163,5 +165,33 @@ class DueSoonTest {
             "6h left · should've started 4d ago",
             buildUrgencyPhrase(task(1, urgent = true, startBy = "2026-08-25", remainingHours = "6"), today),
         )
+    }
+
+    // --- dependents and slack (gv-web's formatRemaining / buildSlackChip) ------------------
+
+    @Test
+    fun `remaining hours read off the API decimal`() {
+        assertEquals("3h", formatRemaining("3.00"))
+        assertEquals("2.5h", formatRemaining("2.5"))
+        assertNull(formatRemaining(null))
+        assertNull(formatRemaining("n/a"))
+    }
+
+    @Test
+    fun `a dependent shows its own hours and the total only when it differs`() {
+        assertEquals("Report · 3h left · 5h up to here", dependentLabel(DepRemaining(1, "Report", "3", "5")))
+        assertEquals("Report · 3h left", dependentLabel(DepRemaining(1, "Report", "3", "3.0")))
+    }
+
+    @Test
+    fun `the slack chip is null without data and plain at zero`() {
+        assertNull(buildSlackChip(null))
+        assertEquals(SlackChip(SlackKind.FREE, "0h free"), buildSlackChip(DueSoonSlack(0)))
+    }
+
+    @Test
+    fun `positive slack is free time and negative is time that does not fit`() {
+        assertEquals(SlackChip(SlackKind.FREE, "3h 30m free"), buildSlackChip(DueSoonSlack(210)))
+        assertEquals(SlackChip(SlackKind.OVER, "2h over"), buildSlackChip(DueSoonSlack(-120)))
     }
 }

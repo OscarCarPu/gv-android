@@ -12,11 +12,11 @@ class TaskBoardTest {
 
     private val today = LocalDate.parse("2026-08-29")
 
-    private fun task(id: Int, dueAt: String? = null, priority: Int = 3, projectId: Int? = null) = TaskByDueDateResponse(
+    private fun task(id: Int, dueAt: String? = null, priority: Int = 3, projectId: Int? = null, blocked: Boolean = false) = TaskByDueDateResponse(
         id = id, name = "Task $id", description = null, due_at = dueAt, started_at = null,
         task_type = "standard", recurrence = null, priority = priority, time_spent = 0,
         project_id = projectId, project_name = null, project_due_at = null,
-        depends_on = emptyList(), blocks = emptyList(), blocked = false,
+        depends_on = emptyList(), blocks = emptyList(), blocked = blocked,
     )
 
     private fun project(id: Int, vararg children: ActiveTreeNode) = ActiveTreeNode(
@@ -33,6 +33,15 @@ class TaskBoardTest {
     ) = buildDueSoonView(tasks, tree, filters, pending, today)
 
     private fun DueSoonView.ids() = groups.flatMap { g -> g.tasks.map { it.id } }
+
+    @Test
+    fun `blocked tasks are left out of Due Soon and its counts`() {
+        val tasks = listOf(task(1, "2026-08-29T00:00:00Z"), task(2, "2026-08-29T00:00:00Z", blocked = true))
+        val v = view(tasks)
+        assertEquals(listOf(1), v.ids())
+        assertEquals(1, v.total)
+        assertEquals(1, v.dueTodayCount)
+    }
 
     @Test
     fun `the priority filter keeps tasks at or above the floor`() {

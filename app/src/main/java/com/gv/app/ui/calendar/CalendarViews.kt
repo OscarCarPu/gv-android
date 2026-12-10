@@ -1,5 +1,9 @@
 package com.gv.app.ui.calendar
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -60,9 +65,30 @@ private val HourHeight = 56.dp
 /** How many colour dots a month cell shows before it stops adding them. */
 private const val MaxDots = 4
 
-/** One colour for everything on the grid. */
-@Suppress("UNUSED_PARAMETER")
-private fun itemColor(item: AgendaItem): Color = GvColors.Primary
+/**
+ * A plan block linked to an event: a calendar mark, or a warning when its hours have drifted
+ * from the event's (gv-web's `cal-planned` / `drift`).
+ */
+@Composable
+private fun LinkMarker(drift: Boolean, modifier: Modifier, tint: Color = if (drift) GvColors.Warning else GvColors.TextMuted) {
+    Icon(
+        imageVector = if (drift) Icons.Outlined.ErrorOutline else Icons.Filled.Event,
+        contentDescription = if (drift) "Hours differ from the event" else "Linked to an event",
+        tint = tint,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Events in blue, plan blocks in teal, so a day holding both reads at a glance. The source chips
+ * carry the same two colours as their legend.
+ */
+internal fun kindColor(kind: ItemKind): Color = when (kind) {
+    ItemKind.EVENT -> GvColors.Primary
+    ItemKind.PLAN -> GvColors.Continuous
+}
+
+private fun itemColor(item: AgendaItem): Color = kindColor(item.kind)
 
 // -------------------------------------------------------------------------------------------
 // Month
@@ -92,33 +118,37 @@ fun MonthView(
         state.days.associateWith { day -> itemsOn(state.items, day) }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.xs, vertical = spacing.xs),
-        ) {
-            state.days.take(7).forEach { day ->
-                Text(
-                    text = day.format(WeekdayLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = GvColors.TextMuted,
-                    modifier = Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+    // One scrolling list: the grid scrolls away under the day's items, so a busy day gets the
+    // whole screen instead of the quarter left under a fixed month.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = spacing.huge)) {
+        item(key = "weekdays") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.xs, vertical = spacing.xs),
+            ) {
+                state.days.take(7).forEach { day ->
+                    Text(
+                        text = day.format(WeekdayLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GvColors.TextMuted,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.xs),
-        ) {
-            state.days.chunked(7).forEach { week ->
-                // Sized to its tallest cell. Without this the cells' fillMaxHeight() fills all the
-                // height the column has left, so the first week takes the whole screen and the
-                // other five, and the day's agenda under them, get none.
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 52.dp)) {
+        state.days.chunked(7).forEachIndexed { index, week ->
+            item(key = "week-$index") {
+                // Sized to its tallest cell, so a cell's fillMaxHeight() cannot take the screen.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.xs)
+                        .height(IntrinsicSize.Min)
+                        .heightIn(min = 52.dp),
+                ) {
                     week.forEach { day ->
                         MonthCell(
                             day = day,
@@ -134,13 +164,12 @@ fun MonthView(
             }
         }
 
-        Spacer(Modifier.height(spacing.md))
-        DayAgenda(
+        item(key = "gap") { Spacer(Modifier.height(spacing.md)) }
+        dayAgenda(
             day = state.anchor,
-            items = state.items,
+            ofDay = byDay[state.anchor] ?: itemsOn(state.items, state.anchor),
             onOpenDay = onOpenDay,
             onItemClick = onItemClick,
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -215,19 +244,15 @@ private fun MonthCell(
     }
 }
 
-/** The selected day's events as a list: the readable half of the month view. */
-@Composable
-private fun DayAgenda(
+/** The selected day's items as a list: the readable half of the month view. */
+private fun LazyListScope.dayAgenda(
     day: LocalDate,
-    items: List<AgendaItem>,
+    ofDay: List<AgendaItem>,
     onOpenDay: (LocalDate) -> Unit,
     onItemClick: (AgendaItem) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val spacing = LocalSpacing.current
-    val ofDay = remember(items, day) { itemsOn(items, day) }
-
-    Column(modifier.fillMaxWidth()) {
+    item(key = "agenda-head") {
+        val spacing = LocalSpacing.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -236,36 +261,25 @@ private fun DayAgenda(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = day.format(AgendaDayLabel),
-                style = MaterialTheme.typography.labelLarge,
-                color = GvColors.Text,
-            )
-            Text(
-                text = "Open day",
-                style = MaterialTheme.typography.labelSmall,
-                color = GvColors.Primary,
-            )
+            Text(text = day.format(AgendaDayLabel), style = MaterialTheme.typography.labelLarge, color = GvColors.Text)
+            Text(text = "Open day", style = MaterialTheme.typography.labelSmall, color = GvColors.Primary)
         }
-        if (ofDay.isEmpty()) {
+    }
+    if (ofDay.isEmpty()) {
+        item(key = "agenda-empty") {
+            val spacing = LocalSpacing.current
             Text(
                 text = "Nothing scheduled",
                 style = MaterialTheme.typography.bodyMedium,
                 color = GvColors.TextMuted,
                 modifier = Modifier.padding(horizontal = spacing.xl, vertical = spacing.lg),
             )
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = spacing.xl,
-                    end = spacing.xl,
-                    bottom = spacing.huge,
-                ),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                items(ofDay, key = { it.key }) { item ->
-                    AgendaRow(item = item, onClick = { onItemClick(item) })
-                }
+        }
+    } else {
+        items(ofDay, key = { it.key }) { item ->
+            val spacing = LocalSpacing.current
+            Box(Modifier.padding(horizontal = spacing.xl, vertical = spacing.xs)) {
+                AgendaRow(item = item, onClick = { onItemClick(item) })
             }
         }
     }
@@ -305,6 +319,7 @@ private fun AgendaRow(item: AgendaItem, onClick: () -> Unit) {
                 text = listOfNotNull(
                     whenLabel(item),
                     if (item.kind == ItemKind.PLAN) "plan" else null,
+                    if (item.drift) "hours differ from the event" else null,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = GvColors.TextMuted,
@@ -314,6 +329,8 @@ private fun AgendaRow(item: AgendaItem, onClick: () -> Unit) {
         }
         if (item.planned) {
             Text("✓", style = MaterialTheme.typography.labelMedium, color = GvColors.Success)
+        } else if (item.kind == ItemKind.PLAN && item.event != null) {
+            LinkMarker(item.drift, Modifier.size(16.dp))
         }
     }
 }
@@ -524,14 +541,19 @@ private fun EventBoxCard(
             .clickable(onClick = onClick)
             .padding(horizontal = 3.dp, vertical = 2.dp),
     ) {
-        Text(
-            text = box.item.title.ifBlank { "(no title)" },
-            style = MaterialTheme.typography.labelSmall,
-            color = ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Medium,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (box.item.kind == ItemKind.PLAN && box.item.event != null) {
+                LinkMarker(box.item.drift, Modifier.size(12.dp).padding(top = 1.dp), tint = if (box.item.drift) GvColors.Warning else ink)
+            }
+            Text(
+                text = box.item.title.ifBlank { "(no title)" },
+                style = MaterialTheme.typography.labelSmall,
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Medium,
+            )
+        }
         // Only worth the line when the box is tall enough to show it without clipping.
         if (box.heightMinutes >= 45) {
             Text(

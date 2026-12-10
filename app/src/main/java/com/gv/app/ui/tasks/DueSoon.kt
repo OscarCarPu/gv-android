@@ -1,5 +1,7 @@
 package com.gv.app.ui.tasks
 
+import com.gv.app.domain.model.DepRemaining
+import com.gv.app.domain.model.DueSoonSlack
 import com.gv.app.domain.model.TaskByDueDateResponse
 import java.time.LocalDate
 import java.util.Locale
@@ -93,8 +95,41 @@ fun truncateDueSoonGroups(groups: List<DueSoonGroup>, limit: Int): List<DueSoonG
     return out
 }
 
-private fun formatHoursShort(hours: Double): String =
+internal fun formatHoursShort(hours: Double): String =
     if (hours % 1.0 == 0.0) "${hours.toInt()}h" else String.format(Locale.ROOT, "%.1fh", hours)
+
+/** "3h" from an API decimal string; null when absent or not a number. gv-web's `formatRemaining`. */
+fun formatRemaining(hours: String?): String? =
+    hours?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::formatHoursShort)
+
+/**
+ * One line per task the card's task blocks — "Write report · 3h left · 5h up to here" — where the
+ * second figure is that task's hours plus everything it still waits on. The total is left out
+ * when it says nothing new. gv-web's `TaskItem` `dep-hours`.
+ */
+fun dependentLabel(dep: DepRemaining): String {
+    val own = formatRemaining(dep.remaining_hours)
+    val total = formatRemaining(dep.cumulative_hours)
+    val figures = "${own ?: "0h"} left" + if (total != null && total != own) " · $total up to here" else ""
+    return "${dep.name} · $figures"
+}
+
+enum class SlackKind { FREE, OVER }
+
+data class SlackChip(val kind: SlackKind, val text: String)
+
+/**
+ * The chip by the Due Soon heading: "3h 30m free" or "2h over". Null only when there is no data;
+ * zero reads "0h free". gv-web's `buildSlackChip`.
+ */
+fun buildSlackChip(slack: DueSoonSlack?): SlackChip? {
+    if (slack == null) return null
+    val minutes = kotlin.math.abs(slack.slack_minutes)
+    val h = minutes / 60
+    val m = minutes % 60
+    val text = if (m > 0) "${h}h ${m}m" else "${h}h"
+    return if (slack.slack_minutes < 0) SlackChip(SlackKind.OVER, "$text over") else SlackChip(SlackKind.FREE, "$text free")
+}
 
 /**
  * One line saying why an urgent task is urgent — "6h left · should've started 2d ago" — so the

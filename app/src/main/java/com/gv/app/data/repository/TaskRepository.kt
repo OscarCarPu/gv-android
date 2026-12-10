@@ -16,6 +16,7 @@ import com.gv.app.domain.model.ActiveTreeNode
 import com.gv.app.domain.model.CreateTaskRequest
 import com.gv.app.domain.model.CreateTimeEntryRequest
 import com.gv.app.domain.model.DayFreeBusy
+import com.gv.app.domain.model.DueSoonSlack
 import com.gv.app.domain.model.PlanTodayResponse
 import com.gv.app.domain.model.ProjectListItem
 import com.gv.app.domain.model.TaskByDueDateResponse
@@ -45,6 +46,7 @@ data class TasksData(
     val projects: List<ProjectListItem>,
     val todayEntries: List<TimeEntryWithTaskResponse> = emptyList(),
     val freeBusy: List<DayFreeBusy> = emptyList(),
+    val slack: DueSoonSlack? = null,
 )
 
 /**
@@ -85,6 +87,7 @@ class TaskRepository(
             val today = LocalDate.now()
             val entries = async { runCatching { api.listTimeEntries(today.toString(), today.toString()).bodyOrNull() }.getOrNull() }
             val freeBusy = async { runCatching { api.getFreeBusy(today.toString(), today.plusDays(7).toString()).bodyOrNull() }.getOrNull() }
+            val slack = async { runCatching { api.getDueSoonSlack().bodyOrNull() }.getOrNull() }
 
             val dueList = due.await()
             val treeList = tree.await()
@@ -93,6 +96,7 @@ class TaskRepository(
             val projectsRes = projects.await()
             val entriesRes = entries.await()
             val freeBusyRes = freeBusy.await()
+            val slackRes = slack.await()
 
             // If the core lists couldn't load at all, treat as a failed refresh (keep cache).
             if (dueList == null && treeList == null && summaryRes == null) {
@@ -111,6 +115,7 @@ class TaskRepository(
                         projectsJson = projectsRes?.let { gson.toJson(it) } ?: current?.projectsJson ?: "[]",
                         entriesJson = entriesRes?.let { gson.toJson(it) } ?: current?.entriesJson,
                         freeBusyJson = freeBusyRes?.days?.let { gson.toJson(it) } ?: current?.freeBusyJson,
+                        slackJson = slackRes?.let { gson.toJson(it) } ?: current?.slackJson,
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )
@@ -425,6 +430,7 @@ class TaskRepository(
         projects = gson.fromJson(projectsJson, projectsListType) ?: emptyList(),
         todayEntries = entriesJson?.let { gson.fromJson<List<TimeEntryWithTaskResponse>>(it, entriesListType) } ?: emptyList(),
         freeBusy = freeBusyJson?.let { gson.fromJson<List<DayFreeBusy>>(it, freeBusyListType) } ?: emptyList(),
+        slack = slackJson?.let { gson.fromJson(it, DueSoonSlack::class.java) },
     )
 
     private fun ActiveTimerEntity.toDomain() = ActiveTimer(

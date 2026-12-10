@@ -88,7 +88,7 @@ fun AlarmScreen(vm: AlarmViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                TimePicker(state = timeState)
+                TimePicker(state = timeState, colors = com.gv.app.ui.common.gvTimePickerColors())
             }
 
             HorizontalDivider(color = GvColors.Border)

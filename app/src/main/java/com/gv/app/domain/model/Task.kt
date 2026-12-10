@@ -70,7 +70,21 @@ data class TaskByDueDateResponse(
     val remaining_hours: String? = null,
     val start_by: String? = null,
     val urgent: Boolean = false,
+    /** The tasks this one blocks, with the hours each still owes. Blocked tasks are hidden from
+     *  Due Soon, so this is where they show up: on the card of the task that unblocks them. */
+    val dependent_hours: List<DepRemaining>? = null,
 )
+
+/** A task the card's task blocks: its own remaining hours, and its own plus everything it waits on. */
+data class DepRemaining(
+    val id: Int,
+    val name: String,
+    val remaining_hours: String,
+    val cumulative_hours: String,
+)
+
+/** Signed minutes of room today: positive is free before the plan gets tight, negative doesn't fit. */
+data class DueSoonSlack(val slack_minutes: Int)
 
 data class ActiveTreeNode(
     val id: Int,

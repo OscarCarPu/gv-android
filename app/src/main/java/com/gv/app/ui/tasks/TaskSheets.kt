@@ -1,5 +1,9 @@
 package com.gv.app.ui.tasks
 
+import com.gv.app.ui.common.GvDatePickerDialog
+import com.gv.app.ui.common.GvTimePickerDialog
+import com.gv.app.ui.common.pickerMillisToDate
+import com.gv.app.ui.common.toPickerMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -706,31 +710,11 @@ private fun DateField(
     }
 
     if (open) {
-        val initMillis = (value ?: LocalDate.now()).atStartOfDay(ZoneId.systemDefault())
-            .toInstant().toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initMillis)
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        val d = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-                        onChange(d)
-                    }
-                    open = false
-                }) {
-                    Text("OK", color = GvColors.Primary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { open = false }) {
-                    Text("Cancel", color = GvColors.TextMuted)
-                }
-            },
-            colors = DatePickerDefaults.colors(containerColor = GvColors.BgLight),
-        ) {
-            DatePicker(state = state)
-        }
+        GvDatePickerDialog(
+            initial = value,
+            onConfirm = { onChange(it); open = false },
+            onDismiss = { open = false },
+        )
     }
 }
 

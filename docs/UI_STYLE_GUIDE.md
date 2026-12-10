@@ -379,3 +379,12 @@ Visual deltas only. `:hover` on the web → `pressed` / `focused` for touch (bot
 ### Pressed (touch-only — no web analog)
 
 Web doesn't define a `:active` pressed state distinct from hover. On Android, derive pressed from the hover delta but amplify: if hover tints background by `/10`, pressed tints by `/20`; if hover deepens border to 55% primary, pressed goes to 70%+ primary. Keep it visible but subordinate to the selected/active state.
+
+## Date and time pickers (Android)
+
+Use `GvDatePickerDialog` / `GvTimePickerDialog` from `ui/common/Pickers.kt`, never Material's
+dialogs directly: they carry the palette (no default purple), open on typed time entry with a
+toggle to the dial, and are English with Monday first whatever the phone's language. The locale
+is provided *inside* the dialog content: a dialog is its own window and re-provides the phone's
+configuration, so an override around it does nothing. Dates cross the picker as UTC midnights
+(`DatePickerDates.kt`).

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** What the plan section shows. Today gets the timeline; any other day is a plain block list. */
 data class PlanUiState(
@@ -47,7 +48,7 @@ data class PlanUiState(
  * per-block writes. The plan comes from the same cached snapshot as the rest of the Tasks
  * screen; this class only adds the clock, the day picker and the writes.
  */
-class PlanViewModel(app: Application) : AndroidViewModel(app) {
+class PlanViewModel(app: Application) : AndroidViewModel(app), PlanBlockWrites {
 
     private val tasks: TaskRepository = app.container.taskRepository
     private val plan: PlanRepository = app.container.planRepository
@@ -147,22 +148,58 @@ class PlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { report(plan.clearFutureBlocks()) }
     }
 
-    fun createBlock(request: CreatePlanBlockRequest, onDone: (Boolean) -> Unit) {
+    override fun deleteBlock(id: Int, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val result = plan.createBlock(request)
+            val result = plan.deleteBlock(id)
             report(result)
             reloadSelectedDay()
             onDone(result is ApiResult.Success)
         }
     }
 
-    fun updateBlock(id: Int, request: UpdatePlanBlockRequest, onDone: (Boolean) -> Unit) {
+    override fun createBlock(request: CreatePlanBlockRequest, onDone: (error: String?) -> Unit) {
+        viewModelScope.launch {
+            val result = plan.createBlock(request)
+            reportUnlessOverlap(result)
+            reloadSelectedDay()
+            onDone((result as? ApiResult.Failure)?.message)
+        }
+    }
+
+    override fun updateBlock(id: Int, request: UpdatePlanBlockRequest, onDone: (error: String?) -> Unit) {
         viewModelScope.launch {
             val result = plan.updateBlock(id, request)
+            reportUnlessOverlap(result)
+            reloadSelectedDay()
+            onDone((result as? ApiResult.Failure)?.message)
+        }
+    }
+
+    override fun loadBlocksNear(start: LocalDateTime, end: LocalDateTime, onLoaded: (List<PlanBlockResponse>?) -> Unit) {
+        viewModelScope.launch {
+            val (from, to) = nearbyDays(start, end)
+            onLoaded((plan.blocksBetween(from, to) as? ApiResult.Success)?.data)
+        }
+    }
+
+    override fun saveResolution(
+        resolution: PlanResolution,
+        create: CreatePlanBlockRequest?,
+        edit: Pair<Int, UpdatePlanBlockRequest>?,
+        onDone: (error: String?) -> Unit,
+    ) {
+        val steps = resolution.stepWrites() ?: return onDone("Some blocks still overlap")
+        viewModelScope.launch {
+            val result = plan.saveResolution(resolution.deletedIds, steps, create, edit)
             report(result)
             reloadSelectedDay()
-            onDone(result is ApiResult.Success)
+            onDone((result as? ApiResult.Failure)?.message)
         }
+    }
+
+    /** An overlap opens the resolve step in the sheet; a toast on top would only repeat it. */
+    private suspend fun reportUnlessOverlap(result: ApiResult<*>) {
+        if (result is ApiResult.Failure && !isOverlapError(result.message)) _toast.emit(result.message)
     }
 
     // ----- Commitments (read live; nothing is cached for them) -----

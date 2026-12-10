@@ -85,8 +85,8 @@ internal fun TimerPanel(
             .padding(spacing.md),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        // Two rows: the task name needs the width, and on a phone six controls in one line
-        // would leave it about sixty points.
+        // Running: two rows, since the task name needs the width. Idle: one row — a clock at
+        // 00:00:00 says nothing, and the panel is pinned above the whole tab.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
             IconButton(onClick = onPickTask, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Filled.Edit, contentDescription = "Select task", tint = GvColors.TextMuted, modifier = Modifier.size(18.dp))
@@ -110,6 +110,9 @@ internal fun TimerPanel(
                     Text(it, style = MaterialTheme.typography.labelSmall, color = GvColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (!timer.isRunning) {
+                SmallButton("Start", onPickTask, color = GvColors.Success, icon = Icons.Filled.PlayArrow)
+            }
             IconButton(onClick = onToggleExpanded, modifier = Modifier.size(32.dp)) {
                 Icon(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -118,18 +121,16 @@ internal fun TimerPanel(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = formatHhMmSs(timer.elapsedSeconds),
-                style = TimerDisplay.copy(fontSize = 22.sp),
-                color = if (timer.isRunning) GvColors.Primary else GvColors.TextMuted,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = spacing.sm),
-            )
-            if (timer.isRunning) {
+        if (timer.isRunning) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatHhMmSs(timer.elapsedSeconds),
+                    style = TimerDisplay.copy(fontSize = 22.sp),
+                    color = GvColors.Primary,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(start = spacing.sm),
+                )
                 SmallButton("Stop", { onStop(null) }, color = GvColors.Danger, icon = Icons.Filled.Stop)
-            } else {
-                SmallButton("Start", onPickTask, color = GvColors.Success, icon = Icons.Filled.PlayArrow)
             }
         }
 

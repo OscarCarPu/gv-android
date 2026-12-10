@@ -14,6 +14,8 @@ data class PlanBlockResponse(
     val label: String,
     val note: String?,
     val event_ref: String? = null,
+    /** The linked event's name, joined by the API. */
+    val event_name: String? = null,
     val commitment_id: Int? = null,
     val task_type: String?,
     val task_recurrence: Int?,
@@ -60,6 +62,9 @@ data class UpdatePlanBlockRequest(
     val label: String? = null,
     val note: String? = null,
     val clear_note: Boolean = false,
+    /** Links the block to a calendar event (its id); [clear_event_ref] unlinks it. */
+    val event_ref: String? = null,
+    val clear_event_ref: Boolean = false,
 )
 
 /** A weekly-recurring block. `days_of_week` is 0 = Sunday … 6 = Saturday; times are `HH:MM`. */

@@ -132,7 +132,7 @@ private fun LazyListScope.otherDay(state: PlanUiState, actions: PlanActions) {
             item(key = "other-${b.id}") {
                 BlockRow(
                     block = b,
-                    detail = b.note,
+                    detail = blockDetail(b),
                     free = b.task_id == null,
                     trailing = { EditDelete(onEdit = { actions.onEditBlock(b) }, onDelete = { actions.onDeleteBlock(b) }) },
                 )
@@ -471,6 +471,13 @@ private fun PlannedRow(item: PlanItem.Planned, timerRunning: Boolean, actions: P
         Text(b.label, style = MaterialTheme.typography.bodyMedium, color = if (finished) GvColors.TextMuted else GvColors.Text,
             textDecoration = if (finished) TextDecoration.LineThrough else null)
         val left = formatDurationShort(item.remainingSeconds) + if (item.current) " left" else ""
-        Text(left + (b.note?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelSmall, color = GvColors.TextMuted)
+        Text(listOfNotNull(left, blockDetail(b)).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = GvColors.TextMuted)
     }
 }
+
+/** A block's second line: the calendar event it is linked to, then its note (as on the web). */
+internal fun blockDetail(b: PlanBlockResponse): String? =
+    listOfNotNull(
+        b.event_name?.takeIf { it.isNotBlank() }?.let { "\uD83D\uDCC5 $it" },
+        b.note?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ").ifEmpty { null }

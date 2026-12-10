@@ -242,7 +242,7 @@ fun TasksScreen(vm: TasksViewModel = viewModel(), planVm: PlanViewModel = viewMo
         PlanBlockSheet(
             block = target.block,
             date = plan.date,
-            plan = planVm,
+            writes = planVm,
             loadTasks = vm::pickerTasks,
             onDismiss = { blockEditor = null },
         )

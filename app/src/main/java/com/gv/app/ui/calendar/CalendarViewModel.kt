@@ -14,7 +14,13 @@ import com.gv.app.domain.model.CreateEventRequest
 import com.gv.app.domain.model.DayFreeBusy
 import com.gv.app.domain.model.PlanBlockResponse
 import com.gv.app.domain.model.UpdateEventRequest
+import com.gv.app.domain.model.CreatePlanBlockRequest
+import com.gv.app.domain.model.UpdatePlanBlockRequest
 import com.gv.app.ui.tasks.PickerTasks
+import com.gv.app.ui.tasks.PlanBlockWrites
+import com.gv.app.ui.tasks.PlanResolution
+import com.gv.app.ui.tasks.nearbyDays
+import com.gv.app.ui.tasks.stepWrites
 import com.gv.app.ui.tasks.toPickerTasks
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -37,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** Which range is on screen. Everything else — events, title, day columns — derives from it. */
@@ -75,8 +82,11 @@ data class CalendarUiState(
     val planBlocks: List<PlanBlockResponse> = emptyList(),
     val freeBusy: List<DayFreeBusy> = emptyList(),
 ) {
-    /** Whether an event already has a plan block. */
-    fun hasPlan(eventId: Int): Boolean = planBlocks.any { it.event_ref == eventId.toString() }
+    /** The plan block linked to an event, if any. */
+    fun linkedTo(event: CalendarEvent): PlanBlockResponse? = linkedBlock(planBlocks, event)
+
+    /** Unlinked blocks sharing time with an event, offered to link to it. */
+    fun candidatesFor(event: CalendarEvent): List<PlanBlockResponse> = linkCandidates(planBlocks, event)
 
     val isCurrentPeriod: Boolean
         get() {
@@ -94,7 +104,7 @@ data class CalendarUiState(
  * [toast] — a tap that silently does nothing reads as a bug.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class CalendarViewModel(app: Application) : AndroidViewModel(app) {
+class CalendarViewModel(app: Application) : AndroidViewModel(app), PlanBlockWrites {
 
     private val repo: CalendarRepository = app.container.calendarRepository
     private val planRepo: PlanRepository = app.container.planRepository
@@ -233,35 +243,149 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "Create plan" on an event. [onResult] gets the failure's message (null on success) so the
-     * sheet can show it *inside* itself: the snackbar sits under a modal sheet's scrim, and a
-     * refusal — a block that overlaps one already in the plan, say — would otherwise go unseen.
+     * Creates the event's plan, or edits [editing], its linked block. [onResult] gets the
+     * failure's message (null on success) so the sheet can show it *inside* itself: the snackbar
+     * sits under a modal sheet's scrim, and a refusal — a block that overlaps one already in the
+     * plan, say — would otherwise go unseen.
      */
-    fun createPlanFromEvent(event: CalendarEvent, plan: PlanFromEventCheck.Ok, onResult: (error: String?) -> Unit) {
+    fun saveEventPlan(
+        event: CalendarEvent,
+        editing: PlanBlockResponse?,
+        plan: PlanFromEventCheck.Ok,
+        onResult: (error: String?) -> Unit,
+    ) {
+        // Editing a plan never moves its event; only creating one does.
+        val moveEvent = editing == null && plan.moveEvent
         val request = PlanFromEventRequest(
             startsAt = plan.startsAt,
             endsAt = plan.endsAt,
             taskId = plan.taskId,
             newTaskName = plan.newTaskName,
             label = plan.label,
-            moveEvent = plan.moveEvent,
+            moveEvent = moveEvent,
         )
         viewModelScope.launch {
-            when (val r = planRepo.createFromEvent(event, request)) {
+            when (val r = planRepo.saveEventPlan(event, editing, request)) {
                 is ApiResult.Success -> {
                     onResult(null)
                     fetchCurrentRange()
-                    _toast.emit("Plan created")
+                    _toast.emit(if (editing == null) "Plan created" else "Plan updated")
                 }
 
                 is ApiResult.Failure -> {
                     // The range is re-read even so: an event rescheduled before the block failed
                     // has changed, and the screen should say so.
-                    if (plan.moveEvent) fetchCurrentRange()
+                    if (moveEvent) fetchCurrentRange()
                     onResult(r.message)
                 }
             }
         }
+    }
+
+    /**
+     * Saves an event plan settled in the resolve step: the task first (created when a new one was
+     * asked for), then — for a new plan at other hours — the event, then the deletes and the
+     * ordered block writes, and for an edited plan its task.
+     */
+    fun saveEventPlanResolved(
+        event: CalendarEvent,
+        editing: PlanBlockResponse?,
+        plan: PlanFromEventCheck.Ok,
+        resolution: PlanResolution,
+        onResult: (error: String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            var taskId = plan.taskId
+            if (plan.newTaskName != null) {
+                when (val created = planRepo.createTaskForPlan(plan.newTaskName)) {
+                    is ApiResult.Success -> taskId = created.data
+                    is ApiResult.Failure -> return@launch onResult(created.message)
+                }
+            }
+            val primary = resolution.primary
+            val startIso = localToApiInstant(primary.start, zone)
+            val endIso = localToApiInstant(primary.end, zone)
+            val create = if (editing == null) {
+                CreatePlanBlockRequest(
+                    started_at = startIso,
+                    ended_at = endIso,
+                    task_id = taskId,
+                    label = if (taskId == null) event.name.ifBlank { "Event" } else null,
+                    event_ref = event.id.toString(),
+                )
+            } else {
+                null
+            }
+            val edit = editing?.let { it.id to UpdatePlanBlockRequest(task_id = taskId, clear_task = taskId == null) }
+            val moveEvent = if (editing == null && eventTimesChanged(event, startIso, endIso)) Triple(event.id, startIso, endIso) else null
+            saveResolution(resolution, create, edit, moveEvent) { error ->
+                // A task made here for a plan that did not land would only be clutter.
+                if (error != null && plan.newTaskName != null && taskId != null) {
+                    viewModelScope.launch { planRepo.discardPlanTask(taskId) }
+                }
+                onResult(error)
+            }
+        }
+    }
+
+    /** Links [block] to [event], or unlinks it when [event] is null. */
+    fun linkBlock(block: PlanBlockResponse, event: CalendarEvent?, onResult: (Boolean) -> Unit) {
+        write(onResult, { planRepo.linkBlock(block.id, event?.id) }, if (event != null) "Block linked" else "Block unlinked")
+    }
+
+    // --- plan block writes (the block editor, for blocks with no event) ------------------
+
+    override fun createBlock(request: CreatePlanBlockRequest, onDone: (error: String?) -> Unit) {
+        blockWrite(onDone, "Block created") { planRepo.createBlock(request) }
+    }
+
+    override fun updateBlock(id: Int, request: UpdatePlanBlockRequest, onDone: (error: String?) -> Unit) {
+        blockWrite(onDone, "Block updated") { planRepo.updateBlock(id, request) }
+    }
+
+    override fun loadBlocksNear(start: LocalDateTime, end: LocalDateTime, onLoaded: (List<PlanBlockResponse>?) -> Unit) {
+        viewModelScope.launch {
+            val (from, to) = nearbyDays(start, end)
+            onLoaded((planRepo.blocksBetween(from, to) as? ApiResult.Success)?.data)
+        }
+    }
+
+    override fun saveResolution(
+        resolution: PlanResolution,
+        create: CreatePlanBlockRequest?,
+        edit: Pair<Int, UpdatePlanBlockRequest>?,
+        onDone: (error: String?) -> Unit,
+    ) = saveResolution(resolution, create, edit, moveEvent = null, onDone = onDone)
+
+    /** As above, moving the event first when a new event plan was settled at other hours. */
+    fun saveResolution(
+        resolution: PlanResolution,
+        create: CreatePlanBlockRequest?,
+        edit: Pair<Int, UpdatePlanBlockRequest>?,
+        moveEvent: Triple<Int, String, String>?,
+        onDone: (error: String?) -> Unit,
+    ) {
+        val steps = resolution.stepWrites() ?: return onDone("Some blocks still overlap")
+        blockWrite(onDone, if (create != null) "Plan created" else "Plan updated") {
+            planRepo.saveResolution(resolution.deletedIds, steps, create, edit, moveEvent)
+        }
+    }
+
+    /**
+     * A block write whose failure goes back to the sheet: an overlap opens its resolve step, and
+     * any other error is shown inside it, where the snackbar under the scrim would not be seen.
+     */
+    private fun blockWrite(onDone: (String?) -> Unit, success: String, call: suspend () -> ApiResult<*>) {
+        viewModelScope.launch {
+            val r = call()
+            fetchCurrentRange()
+            if (r is ApiResult.Success) _toast.emit(success)
+            onDone((r as? ApiResult.Failure)?.message)
+        }
+    }
+
+    override fun deleteBlock(id: Int, onDone: (Boolean) -> Unit) {
+        write(onDone, { planRepo.deleteBlock(id) }, "Block deleted")
     }
 
     /** The task picker's list, read live each time it opens. */

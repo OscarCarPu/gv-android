@@ -24,7 +24,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Icon
+import com.gv.app.domain.model.PlanBlockResponse
 import com.gv.app.domain.model.CalendarEvent
 import com.gv.app.domain.model.CreateEventRequest
 import com.gv.app.domain.model.UpdateEventRequest
@@ -53,9 +66,12 @@ sealed interface EventSheetTarget {
 fun EventSheet(
     target: EventSheetTarget,
     vm: CalendarViewModel,
-    /** Whether this event already has a plan block linked to it. */
-    hasPlan: Boolean,
-    onCreatePlan: (CalendarEvent) -> Unit,
+    /** The plan block linked to this event, if any. */
+    linked: PlanBlockResponse?,
+    /** Unlinked blocks sharing time with the event, offered to link. */
+    candidates: List<PlanBlockResponse>,
+    /** Open the plan sheet: to create the event's plan, or to edit [linked]. */
+    onPlan: (CalendarEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
@@ -126,10 +142,18 @@ fun EventSheet(
                 Text("The end has to be after the start", style = MaterialTheme.typography.labelMedium, color = GvColors.Danger)
             }
 
-            if (event != null && !hasPlan) {
-                OutlinedButton(onClick = { onCreatePlan(event) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Create plan", color = GvColors.Primary)
-                }
+            if (event != null) {
+                EventPlanSection(
+                    event = event,
+                    linked = linked,
+                    candidates = candidates,
+                    busy = submitting,
+                    onPlan = { onPlan(event) },
+                    onLink = { block, link ->
+                        submitting = true
+                        vm.linkBlock(block, if (link) event else null) { submitting = false }
+                    },
+                )
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
@@ -167,6 +191,95 @@ fun EventSheet(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             containerColor = GvColors.BgLight,
         )
+    }
+}
+
+/**
+ * The event's plan, as on the web: the linked block with its times (flagged when they drifted
+ * from the event's), to edit or unlink; or, with none, "Create plan" and — when unlinked blocks
+ * share the event's time — "Link existing block".
+ */
+@Composable
+private fun EventPlanSection(
+    event: CalendarEvent,
+    linked: PlanBlockResponse?,
+    candidates: List<PlanBlockResponse>,
+    busy: Boolean,
+    onPlan: () -> Unit,
+    onLink: (PlanBlockResponse, Boolean) -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    var linking by remember(event, linked) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        Text("Plan", style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
+        when {
+            linked != null -> PlanCard(
+                title = linked.task_name ?: linked.label,
+                range = rangeLabel(linked.started_at, linked.ended_at),
+                warning = if (hoursDiffer(linked, event)) "Different hours from the event" else null,
+            ) {
+                OutlinedButton(onClick = onPlan, enabled = !busy) { Text("Edit", color = GvColors.Primary) }
+                OutlinedButton(onClick = { onLink(linked, false) }, enabled = !busy) { Text("Unlink", color = GvColors.TextMuted) }
+            }
+
+            linking -> {
+                candidates.forEach { c ->
+                    PlanCard(
+                        title = c.task_name ?: c.label,
+                        range = rangeLabel(c.started_at, c.ended_at),
+                        warning = null,
+                        onClick = { if (!busy) onLink(c, true) },
+                    ) {}
+                }
+                TextButton(onClick = { linking = false }) { Text("Cancel", color = GvColors.TextMuted) }
+            }
+
+            else -> {
+                Text("No plan block is linked to this event.", style = MaterialTheme.typography.labelSmall, color = GvColors.TextMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    OutlinedButton(onClick = onPlan, enabled = !busy) { Text("Create plan", color = GvColors.Primary) }
+                    if (candidates.isNotEmpty()) {
+                        OutlinedButton(onClick = { linking = true }, enabled = !busy) {
+                            Text("Link existing (${candidates.size})", color = GvColors.Primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(
+    title: String,
+    range: String,
+    warning: String?,
+    onClick: (() -> Unit)? = null,
+    actions: @Composable () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(GvColors.Bg)
+            .border(1.dp, if (warning != null) GvColors.Warning.copy(alpha = 0.6f) else GvColors.BorderLight, RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+            Icon(Icons.Filled.Event, contentDescription = null, tint = GvColors.Primary, modifier = Modifier.size(16.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = GvColors.Text)
+        }
+        Text(range, style = MaterialTheme.typography.labelSmall, color = GvColors.TextMuted)
+        warning?.let {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = GvColors.Warning, modifier = Modifier.size(14.dp))
+                Text(it, style = MaterialTheme.typography.labelSmall, color = GvColors.Warning)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) { actions() }
     }
 }
 

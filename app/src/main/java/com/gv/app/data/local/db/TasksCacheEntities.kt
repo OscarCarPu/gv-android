@@ -20,6 +20,8 @@ data class TasksSnapshotEntity(
     val entriesJson: String? = null,
     /** The next seven days of capacity / busy / free hours (the free-time strip). */
     val freeBusyJson: String? = null,
+    /** Today's signed slack minutes (the free-hours chip by the Due Soon heading). */
+    val slackJson: String? = null,
     val updatedAt: Long,
 )
 

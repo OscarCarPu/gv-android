@@ -113,6 +113,10 @@ data class AgendaItem(
     val event: CalendarEvent?,
     /** An event that has a plan block linked to it. */
     val planned: Boolean,
+    /** The plan block itself, for a plan item: one with no event opens the block editor. */
+    val block: PlanBlockResponse? = null,
+    /** A plan block linked to an event whose hours it no longer matches. */
+    val drift: Boolean = false,
 )
 
 /**
@@ -141,14 +145,17 @@ fun buildItems(events: List<CalendarEvent>, blocks: List<PlanBlockResponse>, sou
     if (showPlans) {
         val byId = events.associateBy { it.id.toString() }
         for (block in blocks) {
+            val event = block.event_ref?.let { byId[it] }
             items += AgendaItem(
                 key = "plan-${block.id}",
                 kind = ItemKind.PLAN,
                 title = block.task_name?.takeIf { it.isNotBlank() } ?: block.label,
                 startsAt = block.started_at,
                 endsAt = block.ended_at,
-                event = block.event_ref?.let { byId[it] },
+                event = event,
                 planned = false,
+                block = block,
+                drift = event != null && hoursDiffer(block, event),
             )
         }
     }
@@ -239,6 +246,28 @@ fun eventTimeLabel(iso: String?, zone: ZoneId = ZoneId.systemDefault()): String 
 /** An item's "when": a time range. */
 fun whenLabel(item: AgendaItem, zone: ZoneId = ZoneId.systemDefault()): String =
     "${eventTimeLabel(item.startsAt, zone)} – ${eventTimeLabel(item.endsAt, zone)}"
+
+private val DayLabel: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
+
+/**
+ * A range with its day, as gv-web's `formatRange`: "Mon 21 Sep, 10:00 – 11:00", and with both
+ * days when it ends on another one ("Mon 21 Sep 22:00 – Tue 22 Sep 09:00"), so a plan block and
+ * its event can be compared at a glance. An end at the next midnight still reads as one day.
+ */
+fun rangeLabel(startIso: String?, endIso: String?, zone: ZoneId = ZoneId.systemDefault()): String {
+    val start = parseInstantOrNull(startIso)?.atZone(zone) ?: return ""
+    val end = parseInstantOrNull(endIso)?.atZone(zone) ?: return start.format(DayLabel)
+    val sameDay = start.toLocalDate() == end.toLocalDate() ||
+        (end.toLocalTime() == java.time.LocalTime.MIDNIGHT && end.toLocalDate() == start.toLocalDate().plusDays(1))
+    return if (sameDay) {
+        "${start.format(DayLabel)}, ${start.format(HourMinute)} – ${end.format(HourMinute)}"
+    } else {
+        "${start.format(DayLabel)} ${start.format(HourMinute)} – ${end.format(DayLabel)} ${end.format(HourMinute)}"
+    }
+}
+
+fun eventRangeLabel(event: CalendarEvent, zone: ZoneId = ZoneId.systemDefault()): String =
+    rangeLabel(event.start_time, event.end_time, zone)
 
 private val IsoUtcSeconds: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)

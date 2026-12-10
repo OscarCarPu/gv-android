@@ -2,6 +2,7 @@ package com.gv.app.data.api
 
 import com.gv.app.domain.model.Account
 import com.gv.app.domain.model.CreateBodyWeightRequest
+import com.gv.app.domain.model.DueSoonSlack
 import com.gv.app.domain.model.CreateExerciseRequest
 import com.gv.app.domain.model.CreateLiftRequest
 import com.gv.app.domain.model.CreateWorkoutRequest
@@ -153,6 +154,9 @@ interface ApiService {
 
     @GET("tasks/tasks/by-due-date")
     suspend fun getTasksByDueDate(@Query("min_priority") minPriority: Int? = null): Response<List<TaskByDueDateResponse>>
+
+    @GET("tasks/tasks/by-due-date/slack")
+    suspend fun getDueSoonSlack(): Response<DueSoonSlack>
 
     @GET("tasks/tree")
     suspend fun getActiveTree(@Query("min_priority") minPriority: Int? = null): Response<List<ActiveTreeNode>>

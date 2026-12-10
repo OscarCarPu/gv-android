@@ -1,5 +1,9 @@
 package com.gv.app.ui.rutas
 
+import com.gv.app.ui.common.GvDatePickerDialog
+import com.gv.app.ui.common.GvTimePickerDialog
+import com.gv.app.ui.common.pickerMillisToDate
+import com.gv.app.ui.common.toPickerMillis
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -426,21 +430,7 @@ private fun MarkSheet(
     }
 
     if (showPicker) {
-        val initMillis = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initMillis)
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        date = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
-                    }
-                    showPicker = false
-                }) { Text("OK", color = GvColors.Primary) }
-            },
-            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel", color = GvColors.TextMuted) } },
-            colors = DatePickerDefaults.colors(containerColor = GvColors.BgLight),
-        ) { DatePicker(state = state) }
+        GvDatePickerDialog(initial = date, onConfirm = { date = it; showPicker = false }, onDismiss = { showPicker = false })
     }
 }
 

@@ -1,5 +1,9 @@
 package com.gv.app.ui.tasks
 
+import com.gv.app.ui.common.GvDatePickerDialog
+import com.gv.app.ui.common.GvTimePickerDialog
+import com.gv.app.ui.common.pickerMillisToDate
+import com.gv.app.ui.common.toPickerMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +67,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -362,36 +367,20 @@ internal fun DateTimeField(label: String, value: LocalDateTime, onChange: (Local
     }
 
     if (showDate) {
-        val initMillis = value.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { pendingDate = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
-                    showDate = false
-                    showTime = true
-                }) { Text("Next", color = GvColors.Primary) }
-            },
-            dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancel", color = GvColors.TextMuted) } },
-            colors = DatePickerDefaults.colors(containerColor = GvColors.BgLight),
-        ) { DatePicker(state = state) }
+        GvDatePickerDialog(
+            initial = value.toLocalDate(),
+            confirmLabel = "Next",
+            onConfirm = { pendingDate = it; showDate = false; showTime = true },
+            onDismiss = { showDate = false },
+        )
     }
 
     if (showTime) {
-        val timeState = rememberTimePickerState(initialHour = value.hour, initialMinute = value.minute, is24Hour = true)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showTime = false },
-            containerColor = GvColors.BgLight,
-            title = { Text("Time", color = GvColors.Text) },
-            text = { TimePicker(state = timeState) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onChange(pendingDate.atTime(timeState.hour, timeState.minute))
-                    showTime = false
-                }) { Text("OK", color = GvColors.Primary) }
-            },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancel", color = GvColors.TextMuted) } },
+        GvTimePickerDialog(
+            title = label,
+            initial = value.toLocalTime(),
+            onConfirm = { onChange(pendingDate.atTime(it)); showTime = false },
+            onDismiss = { showTime = false },
         )
     }
 }

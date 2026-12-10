@@ -122,6 +122,7 @@ internal fun LazyListScope.dueSoonSection(
                     onStartTimer = { actions.onStartTimer(task.id) },
                     onAssignTimer = { actions.onAssignTimer(task.id) },
                     onStopAndStart = { actions.onStopAndStart(task.id) },
+                    onDependentDetail = actions.onDetail,
                 )
             }
         }
@@ -149,7 +150,12 @@ private fun DueSoonHeader(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             Text("Due Soon", style = MaterialTheme.typography.titleMedium, color = GvColors.Text)
-            Text("${view.dueTodayCount}", style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
+            // Said in words, and only when there is something: a bare "0" beside "4h over" read as
+            // if nothing were due while the list showed urgent work.
+            if (view.dueTodayCount > 0) {
+                Text("${view.dueTodayCount} due", style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
+            }
+            view.slack?.let { SlackPill(it) }
             Box(Modifier.weight(1f))
             SmallButton("Task", onNewTask, icon = Icons.Filled.Add)
         }
@@ -164,6 +170,21 @@ private fun DueSoonHeader(
                 ProjectFilter(view.projectOptions, selected = filters.dueProject, onSelect = onDueProject)
             }
         }
+    }
+}
+
+/** Today's room: green when there is time left over, red when the day's work doesn't fit. */
+@Composable
+private fun SlackPill(chip: SlackChip) {
+    val color = if (chip.kind == SlackKind.OVER) GvColors.Danger else GvColors.Success
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.15f))
+            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(chip.text, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.SemiBold)
     }
 }
 
