@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Map
@@ -41,6 +42,7 @@ import com.gv.app.ui.calendar.CalendarScreen
 import com.gv.app.ui.common.SettingsViewModel
 import com.gv.app.ui.common.SyncStatusBanner
 import com.gv.app.ui.domotics.LightsScreen
+import com.gv.app.ui.fitness.FitnessScreen
 import com.gv.app.ui.money.MoneyScreen
 import com.gv.app.ui.otros.OtrosScreen
 import com.gv.app.ui.rutas.RutasScreen
@@ -50,12 +52,13 @@ import com.gv.app.ui.theme.LocalSpacing
 
 /**
  * The bottom bar, in the order the web's nav reads: Tasks first (it is where the app opens),
- * then Money and Calendar, with everything secondary under Otros.
+ * then Money, Calendar and Fitness, with everything secondary under Otros.
  */
 private enum class HomeTab(val label: String, val icon: ImageVector) {
     TASKS("Tasks", Icons.AutoMirrored.Outlined.List),
     FINANCE("Finance", Icons.Outlined.AccountBalanceWallet),
     CALENDAR("Calendar", Icons.Outlined.CalendarMonth),
+    FITNESS("Fitness", Icons.Outlined.FitnessCenter),
     OTROS("Otros", Icons.Outlined.MoreHoriz),
 
     // The `semiprivate` flavour's tabs: only what the semiprivate token may reach.
@@ -67,7 +70,7 @@ private val homeTabs: List<HomeTab> =
     if (BuildConfig.SEMIPRIVATE) {
         listOf(HomeTab.LIGHTS, HomeTab.RUTAS)
     } else {
-        listOf(HomeTab.TASKS, HomeTab.FINANCE, HomeTab.CALENDAR, HomeTab.OTROS)
+        listOf(HomeTab.TASKS, HomeTab.FINANCE, HomeTab.CALENDAR, HomeTab.FITNESS, HomeTab.OTROS)
     }
 
 @Composable
@@ -81,6 +84,7 @@ fun HomeScreen() {
             HomeTab.TASKS -> TasksScreen()
             HomeTab.FINANCE -> MoneyScreen()
             HomeTab.CALENDAR -> CalendarScreen()
+            HomeTab.FITNESS -> FitnessScreen()
             HomeTab.OTROS -> OtrosScreen()
             HomeTab.LIGHTS -> LightsScreen()
             HomeTab.RUTAS -> RutasScreen()

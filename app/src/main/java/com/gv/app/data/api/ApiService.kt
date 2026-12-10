@@ -1,6 +1,13 @@
 package com.gv.app.data.api
 
 import com.gv.app.domain.model.Account
+import com.gv.app.domain.model.CreateBodyWeightRequest
+import com.gv.app.domain.model.CreateExerciseRequest
+import com.gv.app.domain.model.CreateLiftRequest
+import com.gv.app.domain.model.CreateWorkoutRequest
+import com.gv.app.domain.model.Exercise
+import com.gv.app.domain.model.FitnessOverview
+import com.gv.app.domain.model.UpdateExerciseRequest
 import com.gv.app.domain.model.BudgetMonth
 import com.gv.app.domain.model.CalendarEvent
 import com.gv.app.domain.model.CreateEventRequest
@@ -282,6 +289,32 @@ interface ApiService {
         @Query("from") from: String,
         @Query("to") to: String,
     ): Response<FreeBusyRangeResponse>
+
+    // --- Fitness ---
+
+    @GET("fitness")
+    suspend fun getFitness(): Response<FitnessOverview>
+
+    @POST("fitness/weights")
+    suspend fun addBodyWeight(@Body request: CreateBodyWeightRequest): Response<Unit>
+
+    @POST("fitness/workouts")
+    suspend fun addWorkout(@Body request: CreateWorkoutRequest): Response<Unit>
+
+    @POST("fitness/exercises")
+    suspend fun createExercise(@Body request: CreateExerciseRequest): Response<Exercise>
+
+    @PUT("fitness/exercises/{id}")
+    suspend fun updateExercise(@Path("id") id: Int, @Body request: UpdateExerciseRequest): Response<Unit>
+
+    @DELETE("fitness/exercises/{id}")
+    suspend fun deleteExercise(@Path("id") id: Int): Response<Unit>
+
+    @POST("fitness/exercises/{id}/lifts")
+    suspend fun addLift(@Path("id") id: Int, @Body request: CreateLiftRequest): Response<Unit>
+
+    @DELETE("fitness/lifts/{id}")
+    suspend fun deleteLift(@Path("id") id: Int): Response<Unit>
 
     // --- Rutas (Routes): Galicia municipality visit marks ---
 

@@ -13,6 +13,7 @@ import com.gv.app.data.repository.LightsRepository
 import com.gv.app.data.repository.MoneyRepository
 import com.gv.app.data.repository.OnlineGate
 import com.gv.app.data.repository.PlanRepository
+import com.gv.app.data.repository.FitnessRepository
 import com.gv.app.data.repository.RutasRepository
 import com.gv.app.data.repository.TaskRepository
 import com.gv.app.data.sync.CacheRefresher
@@ -74,6 +75,10 @@ class AppContainer(context: Context) {
     /** No cache, like Lights: a stale balance is worse than none. See [MoneyRepository]. */
     val moneyRepository: MoneyRepository =
         MoneyRepository(apiService, onlineGate)
+
+    /** No cache either: last and best lifts and the next routine are the API's to compute. */
+    val fitnessRepository: FitnessRepository =
+        FitnessRepository(apiService, onlineGate)
 
     val planRepository: PlanRepository =
         PlanRepository(apiService, onlineGate, taskRepository)
