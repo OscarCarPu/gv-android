@@ -8,6 +8,10 @@ import com.gv.app.domain.model.CreateLiftRequest
 import com.gv.app.domain.model.CreateWorkoutRequest
 import com.gv.app.domain.model.Exercise
 import com.gv.app.domain.model.FitnessOverview
+import com.gv.app.domain.model.CreateHabitRequest
+import com.gv.app.domain.model.HabitWithLog
+import com.gv.app.domain.model.LogHabitRequest
+import com.gv.app.domain.model.UpdateHabitRequest
 import com.gv.app.domain.model.UpdateExerciseRequest
 import com.gv.app.domain.model.BudgetMonth
 import com.gv.app.domain.model.CalendarEvent
@@ -293,6 +297,24 @@ interface ApiService {
         @Query("from") from: String,
         @Query("to") to: String,
     ): Response<FreeBusyRangeResponse>
+
+    // --- Habits ---
+
+    @GET("habits")
+    suspend fun getHabits(@Query("date") date: String): Response<List<HabitWithLog>>
+
+    @POST("habits/log")
+    suspend fun logHabit(@Body request: LogHabitRequest): Response<Unit>
+
+    @POST("habits")
+    suspend fun createHabit(@Body request: CreateHabitRequest): Response<Unit>
+
+    /** Full replace — see [UpdateHabitRequest]. */
+    @PUT("habits/{id}")
+    suspend fun updateHabit(@Path("id") id: Int, @Body request: UpdateHabitRequest): Response<Unit>
+
+    @DELETE("habits/{id}")
+    suspend fun deleteHabit(@Path("id") id: Int): Response<Unit>
 
     // --- Fitness ---
 

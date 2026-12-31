@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-GV-Android is the Android client for gestor-vida. The app currently contains: auth (login + 2FA) and a tabbed **Home** screen, in this order — Tasks (Today / Projects following gv-web's flow: a pinned timer with a search picker, tiered Due Soon (blocked tasks listed on their blocker's card, a free-hours chip), and the actual-over-intent plan with block and commitment editing), Finance (the web's summary tiles, recent transactions or one account's history, monthly and yearly budgets against actuals, and CRUD for transactions, accounts and categories), Calendar (month/week/day over gv's own events, event CRUD, an Events/Plans/Both switch), Fitness (the gym routine by day, each exercise's weight log with its chart, logging sessions and body weight), and Otros (Lights, Rutas, and the daily Spotify alarm). Single-module Kotlin app using Jetpack Compose, targeting SDK 35.
+GV-Android is the Android client for gestor-vida. The app currently contains: auth (login + 2FA) and a tabbed **Home** screen, in this order — Tasks (Today / Projects following gv-web's flow: a pinned timer with a search picker, tiered Due Soon (blocked tasks listed on their blocker's card, a free-hours chip), and the actual-over-intent plan with block and commitment editing), Finance (the web's summary tiles, recent transactions or one account's history, monthly and yearly budgets against actuals, and CRUD for transactions, accounts and categories), Calendar (month/week/day over gv's own events, event CRUD, an Events/Plans/Both switch), Fitness (the gym routine by day, each exercise's weight log with its chart, logging sessions and body weight), and Otros (Lights, Rutas, the daily Spotify alarm, and Habits). Single-module Kotlin app using Jetpack Compose, targeting SDK 35.
 
 ## Build & Development Commands
 
@@ -83,6 +83,17 @@ tests), `./gradlew connectedFullDebugAndroidTest` (instrumented).
 - Boot persistence is not wired. If the phone reboots before the alarm fires it will not re-arm — reopening the app is not sufficient either; toggling enabled off/on re-schedules. Adding a `BootReceiver` is the future fix.
 - First-time Spotify authorization: the App Remote SDK may try to pop Spotify's own auth activity. On Android 14+ this is subject to Background Activity Launch restrictions — if the Spotify app has not been recently foregrounded, the prompt is blocked silently. For the very first connect, open the Spotify app (playing any song) before the alarm fires; thereafter the authorization is cached and the alarm works without UI interaction.
 
+### Habits feature
+
+Follows gv-web's habits page, as the last sub-tab of Otros: a date header (prev / next / tap-the-date for a calendar / jump to today, plus swipe), a **New habit** button, and a card per habit with a pen to edit it. Not ported, on purpose: the history chart.
+
+- **API**: `GET /habits?date=`, `POST /habits`, `PUT /habits/{id}` (a full replace — an emptied target or description is cleared, so omitted nulls are correct), `POST /habits/log` (an *absolute* value for a day), `DELETE /habits/{id}`. Streaks and period totals are the API's.
+- **`source`**: `manual` habits are logged on the card. `weight` and `workouts` are the habits linked in gv-web's Fitness page (the link, like the task's, is only there); their card just shows the last weight and goal, or the sessions of the period.
+- **`HabitLogic.kt` is pure, ported from the web** (`habitCard.svelte.ts`, `habitForm.svelte.ts`) and unit-tested.
+- **Optimistic logging**: a tap sets a *pending* value in `HabitsViewModel` that the card shows at once. The write waits 300 ms so a run of taps is one request, and the pending value is dropped once the day has been re-read, or on failure. Typed input commits when typing pauses (800 ms) or on Done, never per keystroke.
+- **Delete** lives in the edit sheet, with a confirmation because it takes the habit's whole history with it. The web has none.
+- The day's list is cached in Room (`habit_day`) and reads offline; writes are refused offline like everywhere else.
+
 ### Routes feature
 
 Follows gv-web's `/rutas`: a native-Canvas map of Galicia's 313 concellos (`assets/galicia-concellos.json`, a Mercator fit projection), the province filter, and a `visited/total` counter that **follows the filter** (`1/67` for Lugo). Tapping a concello opens its mark sheet (date and notes; Update or Remove). Under the map is the web's **Visited list** — your whole history, oldest first, unaffected by the filter — and tapping an entry opens it.
@@ -117,12 +128,12 @@ Events / Plans / Both switch. Full details in `docs/calendar.md`; the rules that
   API, and only at the 30-second boundary that happened to be wrong) and `CalendarUtils`
   (events/plans/both de-duplication, multi-day placement, wall-clock-to-instant conversion, lane
   layout — every one of which renders plausibly while being wrong). The Tasks suites (`DueSoonTest`, `TaskBoardTest`, `TaskTreeTest`,
-  `PlanTimelineTest`, `PlanEditingTest`, `EventPlanTest`), `MoneyLogicTest`, `BudgetLogicTest`, `RutasLogicTest` and `FitnessLogicTest` pin the same kind of failure: an urgent task under "later",
+  `PlanTimelineTest`, `PlanEditingTest`, `EventPlanTest`), `MoneyLogicTest`, `BudgetLogicTest`, `RutasLogicTest`, `FitnessLogicTest` and `HabitLogicTest` pin the same kind of failure: an urgent task under "later",
   a task worked at the wrong hour reported as "not done", a break counted twice.
 
 ## Navigation
 
-Two routes: `login` → `home`, defined in `ui/navigation/AppNavigation.kt`. The `home` route hosts `HomeScreen`, which itself owns the bottom-tab navigation between feature screens: **Tasks → Finance → Calendar → Fitness → Otros**. Otros groups the secondary features as sub-tabs (Lights, Rutas, Alarma). The `semiprivate` flavour has a two-tab bar instead: **Lights → Rutas**.
+Two routes: `login` → `home`, defined in `ui/navigation/AppNavigation.kt`. The `home` route hosts `HomeScreen`, which itself owns the bottom-tab navigation between feature screens: **Tasks → Finance → Calendar → Fitness → Otros**. Otros groups the secondary features as sub-tabs (Lights, Rutas, Alarma, Habits). The `semiprivate` flavour has a two-tab bar instead: **Lights → Rutas**.
 
 ## Data layer — online-first, offline read-only
 

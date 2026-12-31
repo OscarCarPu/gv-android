@@ -14,6 +14,7 @@ import com.gv.app.data.repository.MoneyRepository
 import com.gv.app.data.repository.OnlineGate
 import com.gv.app.data.repository.PlanRepository
 import com.gv.app.data.repository.FitnessRepository
+import com.gv.app.data.repository.HabitRepository
 import com.gv.app.data.repository.RutasRepository
 import com.gv.app.data.repository.TaskRepository
 import com.gv.app.data.sync.CacheRefresher
@@ -69,6 +70,9 @@ class AppContainer(context: Context) {
 
     // --- Repositories ---
 
+    val habitRepository: HabitRepository =
+        HabitRepository(apiService, database, database.habitDao(), onlineGate)
+
     val taskRepository: TaskRepository =
         TaskRepository(apiService, database, database.taskDao(), onlineGate)
 
@@ -105,6 +109,7 @@ class AppContainer(context: Context) {
             listOf(rutasRepository)
         } else {
             listOf(
+                habitRepository,
                 taskRepository,
                 rutasRepository,
                 calendarRepository,

@@ -26,16 +26,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gv.app.ui.alarm.AlarmScreen
 import com.gv.app.ui.domotics.LightsScreen
+import com.gv.app.ui.habits.HabitsScreen
 import com.gv.app.ui.rutas.RutasScreen
 import com.gv.app.ui.theme.GvColors
 import com.gv.app.ui.theme.LocalSpacing
 
 private enum class OtrosTab(val label: String) {
-    LIGHTS("Lights"), ROUTES("Rutas"), ALARM("Alarma")
+    LIGHTS("Lights"), ROUTES("Rutas"), ALARM("Alarma"), HABITS("Habits")
 }
 
 /**
- * Groups the secondary features (Lights, Routes, the alarm) under one bottom-tab. Uses a plain `when` body
+ * Groups the secondary features (Lights, Routes, the alarm, Habits) under one bottom-tab. Uses a plain `when` body
  * (not a pager) so each sub-screen is disposed when you leave it.
  */
 @Composable
@@ -48,6 +49,7 @@ fun OtrosScreen() {
                 OtrosTab.LIGHTS -> LightsScreen()
                 OtrosTab.ROUTES -> RutasScreen()
                 OtrosTab.ALARM -> AlarmScreen()
+                OtrosTab.HABITS -> HabitsScreen()
             }
         }
     }
