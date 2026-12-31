@@ -1,5 +1,6 @@
 package com.gv.app.ui.habits
 
+import com.gv.app.domain.model.HabitWeight
 import com.gv.app.domain.model.HabitWithLog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,17 @@ class HabitLogicTest {
         assertEquals(1f, progressFraction(0.0, null, 0.0), 0f)
         assertEquals(1f, progressFraction(null, 0.0, 0.0), 0f)
         assertEquals(0f, progressFraction(null, 0.0, -1.0), 0f)
+    }
+
+    @Test
+    fun `a weight replaces the last one and needs a weigh-in to have progress`() {
+        val none = habit(max = 72.0).copy(source = "weight", weight = HabitWeight(null, null))
+        assertFalse(hasProgress(none, null))
+        assertTrue(hasProgress(none, 71.5))
+        val some = none.copy(period_value = 73.0, weight = HabitWeight("73.00", "2026-03-10"))
+        assertTrue(hasProgress(some, null))
+        assertEquals(73.0, optimisticPeriodValue(some, null), 0.0)
+        assertEquals(71.5, optimisticPeriodValue(some, 71.5), 0.0)
     }
 
     @Test

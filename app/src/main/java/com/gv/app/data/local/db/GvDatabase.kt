@@ -21,7 +21,7 @@ import androidx.room.RoomDatabase
         ConcelloMarkEntity::class,
         CalendarEventEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class GvDatabase : RoomDatabase() {

@@ -20,7 +20,6 @@ data class WeightStats(
 data class WorkoutStats(
     val total: Int = 0,
     val this_week: Int = 0,
-    val next_routine: String = "A",
     val streak_weeks: Int = 0,
 )
 
@@ -60,4 +59,4 @@ data class CreateLiftRequest(val lifted_on: String, val weight_kg: String)
 
 data class CreateBodyWeightRequest(val measured_on: String, val weight_kg: String)
 
-data class CreateWorkoutRequest(val done_on: String, val routine: String, val comment: String)
+data class CreateWorkoutRequest(val done_on: String)

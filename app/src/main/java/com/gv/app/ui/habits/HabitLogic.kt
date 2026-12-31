@@ -8,14 +8,22 @@ import com.gv.app.domain.model.HabitWithLog
  * `optimistic` is a value the user has just entered and the server has not confirmed yet. The
  * card shows it straight away and recomputes progress from it, so a tap is felt at once; the
  * server-computed `period_value` is adjusted by the *difference* rather than replaced, because
- * only the server knows what the rest of the period holds.
+ * only the server knows what the rest of the period holds. A weight is not a sum: it replaces the
+ * one before it.
  */
 fun displayValue(habit: HabitWithLog, optimistic: Double?): Double = optimistic ?: habit.log_value ?: 0.0
 
-fun optimisticPeriodValue(habit: HabitWithLog, optimistic: Double?): Double =
-    if (optimistic != null) habit.period_value + (optimistic - (habit.log_value ?: 0.0)) else habit.period_value
+fun optimisticPeriodValue(habit: HabitWithLog, optimistic: Double?): Double = when {
+    optimistic == null -> habit.period_value
+    habit.weight != null -> optimistic
+    else -> habit.period_value + (optimistic - (habit.log_value ?: 0.0))
+}
 
 fun hasTarget(habit: HabitWithLog): Boolean = habit.target_min != null || habit.target_max != null
+
+/** A weight without a single weigh-in has nothing to hold against its target. */
+fun hasProgress(habit: HabitWithLog, optimistic: Double?): Boolean =
+    hasTarget(habit) && (habit.weight == null || habit.weight.last_kg != null || optimistic != null)
 
 /**
  * How full the bar is, 0..1. With both targets it is the position *within* [min, max]; with one
@@ -58,12 +66,6 @@ fun formatHabitValue(value: Double): String =
 
 const val HABIT_NAME_MAX = 40
 val HabitFrequencies = listOf("daily", "weekly", "monthly")
-
-fun periodLabel(frequency: String): String = when (frequency) {
-    "weekly" -> "this week"
-    "monthly" -> "this month"
-    else -> "this day"
-}
 
 /** The outcome of checking the form: a request-shaped value, or which fields to flag. */
 sealed interface HabitFormCheck {

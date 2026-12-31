@@ -7,11 +7,10 @@ object HabitSource {
     const val WORKOUTS = "workouts"
 }
 
-/** Only on a [HabitSource.WEIGHT] habit: the last weigh-in up to the viewed day, and the goal. */
+/** Only on a [HabitSource.WEIGHT] habit: the last weigh-in up to the viewed day. */
 data class HabitWeight(
     val last_kg: String?,
     val measured_on: String?,
-    val goal_kg: String,
 )
 
 data class HabitWithLog(

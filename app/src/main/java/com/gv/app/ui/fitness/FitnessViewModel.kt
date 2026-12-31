@@ -25,7 +25,7 @@ sealed class FitnessUiState {
 
 /**
  * The Fitness tab, an interface over `GET /fitness`. Every write is followed by re-reading the
- * overview, so the last/best lift and the next routine are always the API's.
+ * overview, so the last and best lifts and the streak are always the API's.
  */
 class FitnessViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -34,9 +34,8 @@ class FitnessViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow<FitnessUiState>(FitnessUiState.Loading)
     val state: StateFlow<FitnessUiState> = _state.asStateFlow()
 
-    /** The routine shown; starts on the one that comes next and follows it after a logged session. */
-    private val _routine = MutableStateFlow<String?>(null)
-    val routine: StateFlow<String?> = _routine.asStateFlow()
+    private val _routine = MutableStateFlow(ROUTINES.first())
+    val routine: StateFlow<String> = _routine.asStateFlow()
 
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving.asStateFlow()
@@ -60,10 +59,7 @@ class FitnessViewModel(app: Application) : AndroidViewModel(app) {
         val first = _state.value !is FitnessUiState.Loaded
         if (first) _state.value = FitnessUiState.Loading
         when (val r = repo.overview()) {
-            is ApiResult.Success -> {
-                _state.value = FitnessUiState.Loaded(r.data)
-                if (_routine.value == null) _routine.value = r.data.workouts.next_routine
-            }
+            is ApiResult.Success -> _state.value = FitnessUiState.Loaded(r.data)
             is ApiResult.Failure ->
                 if (first) _state.value = FitnessUiState.Error(r.message) else _toast.emit(r.message)
         }
@@ -105,9 +101,6 @@ class FitnessViewModel(app: Application) : AndroidViewModel(app) {
     fun addBodyWeight(day: String, kg: String, onDone: () -> Unit) =
         write("Weight logged", onDone) { repo.addBodyWeight(day, kg) }
 
-    fun logSession(day: String, routine: String, comment: String, onDone: () -> Unit) =
-        write("Session $routine logged", {
-            (state.value as? FitnessUiState.Loaded)?.let { _routine.value = it.overview.workouts.next_routine }
-            onDone()
-        }) { repo.addWorkout(day, routine, comment) }
+    fun logSession(day: String, onDone: () -> Unit) =
+        write("Session logged", onDone) { repo.addWorkout(day) }
 }

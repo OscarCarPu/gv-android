@@ -88,7 +88,7 @@ tests), `./gradlew connectedFullDebugAndroidTest` (instrumented).
 Follows gv-web's habits page, as the last sub-tab of Otros: a date header (prev / next / tap-the-date for a calendar / jump to today, plus swipe), a **New habit** button, and a card per habit with a pen to edit it. Not ported, on purpose: the history chart.
 
 - **API**: `GET /habits?date=`, `POST /habits`, `PUT /habits/{id}` (a full replace — an emptied target or description is cleared, so omitted nulls are correct), `POST /habits/log` (an *absolute* value for a day), `DELETE /habits/{id}`. Streaks and period totals are the API's.
-- **`source`**: `manual` habits are logged on the card. `weight` and `workouts` are the habits linked in gv-web's Fitness page (the link, like the task's, is only there); their card just shows the last weight and goal, or the sessions of the period.
+- **`source`**: `weight` and `workouts` are the habits linked in gv-web's Fitness page (the link, like the task's, is only there); the rest are `manual`. All are logged on the card: a linked one is saved by gv-api as sessions of that day or its weigh-in. A weight is a metric, not a sum, so its card shows the last one and a kilos field instead of − / +.
 - **`HabitLogic.kt` is pure, ported from the web** (`habitCard.svelte.ts`, `habitForm.svelte.ts`) and unit-tested.
 - **Optimistic logging**: a tap sets a *pending* value in `HabitsViewModel` that the card shows at once. The write waits 300 ms so a run of taps is one request, and the pending value is dropped once the day has been re-read, or on failure. Typed input commits when typing pauses (800 ms) or on Done, never per keystroke.
 - **Delete** lives in the edit sheet, with a confirmation because it takes the habit's whole history with it. The web has none.
@@ -154,7 +154,7 @@ The app talks to **gv-api** and nothing else. All logic lives there; this app is
   the state, but a tap that silently does nothing reads as a bug.
 - **Lights keep no cache at all** — a stale bulb state invites tapping a control that cannot
   run, and whether the light is on is visible from the sofa. **Money keeps none either**: a stale
-  balance is worse than none, so with no connection it says it cannot load. **Fitness keeps none** for the same reason: last and best lifts and the next routine are computed by gv-api. The **calendar does**
+  balance is worse than none, so with no connection it says it cannot load. **Fitness keeps none** for the same reason: last and best lifts and the streak are computed by gv-api. The **calendar does**
   cache, for the opposite reason: a stale calendar is still the answer to "what have I got on today".
 
 ## Auth — automatic login

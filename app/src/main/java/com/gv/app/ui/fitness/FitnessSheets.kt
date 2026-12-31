@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gv.app.domain.model.Exercise
 import com.gv.app.domain.model.Lift
-import com.gv.app.ui.common.FilterChip
 import com.gv.app.ui.common.SmallButton
 import com.gv.app.ui.common.gvFieldColors
 import com.gv.app.ui.money.DateField
@@ -406,30 +405,19 @@ fun BodyWeightSheet(
 
 @Composable
 fun SessionSheet(
-    initialRoutine: String,
     saving: Boolean,
     onDismiss: () -> Unit,
-    onSave: (day: String, routine: String, comment: String) -> Unit,
+    onSave: (day: String) -> Unit,
 ) {
-    val spacing = LocalSpacing.current
     var day by remember { mutableStateOf(LocalDate.now()) }
-    var routine by remember { mutableStateOf(initialRoutine) }
-    var comment by remember { mutableStateOf("") }
 
     FitnessSheet(title = "Log session", onDismiss = onDismiss) {
-        Row(horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
-            ROUTINES.forEach { id -> FilterChip(id, routine == id) { routine = id } }
-        }
-        ROUTINE_INFO[routine]?.let {
-            Text(it.focus, color = GvColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
-        }
         DayField(day) { day = it }
-        GvTextField(label = "Comment (optional)", value = comment, onValueChange = { comment = it.take(500) })
         SmallButton(
             label = "Save",
             enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
-            onClick = { onSave(day.toString(), routine, comment.trim()) },
+            onClick = { onSave(day.toString()) },
         )
     }
 }

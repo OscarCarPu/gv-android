@@ -7,6 +7,7 @@ import com.gv.app.data.local.db.HabitDao
 import com.gv.app.data.local.db.HabitDayEntity
 import com.gv.app.data.sync.CacheRefresher
 import com.gv.app.domain.model.CreateHabitRequest
+import com.gv.app.domain.model.HabitSource
 import com.gv.app.domain.model.HabitWeight
 import com.gv.app.domain.model.HabitWithLog
 import com.gv.app.domain.model.LogHabitRequest
@@ -127,7 +128,7 @@ private fun HabitDayEntity.toDomain() = HabitWithLog(
     period_value = periodValue,
     current_streak = currentStreak,
     longest_streak = longestStreak,
-    weight = weightGoalKg?.let { HabitWeight(weightLastKg, weightMeasuredOn, it) },
+    weight = if (source == HabitSource.WEIGHT) HabitWeight(weightLastKg, weightMeasuredOn) else null,
 )
 
 private fun HabitWithLog.toEntity(date: String) = HabitDayEntity(
@@ -145,5 +146,4 @@ private fun HabitWithLog.toEntity(date: String) = HabitDayEntity(
     longestStreak = longest_streak,
     weightLastKg = weight?.last_kg,
     weightMeasuredOn = weight?.measured_on,
-    weightGoalKg = weight?.goal_kg,
 )

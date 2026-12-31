@@ -11,7 +11,7 @@ import com.gv.app.domain.model.UpdateExerciseRequest
 
 /**
  * The fitness domain. No cache, like Money: every number on the screen (last and best lift,
- * this week's sessions, the next routine) is computed by gv-api, and the screen re-reads
+ * this week's sessions, the streak) is computed by gv-api, and the screen re-reads
  * [overview] after each write rather than patching what it shows.
  */
 class FitnessRepository(
@@ -26,9 +26,9 @@ class FitnessRepository(
         return safeApiCallNoBody { api.addBodyWeight(CreateBodyWeightRequest(day, kg)) }
     }
 
-    suspend fun addWorkout(day: String, routine: String, comment: String): ApiResult<Unit> {
+    suspend fun addWorkout(day: String): ApiResult<Unit> {
         gate.requireOnline()?.let { return it }
-        return safeApiCallNoBody { api.addWorkout(CreateWorkoutRequest(day, routine, comment)) }
+        return safeApiCallNoBody { api.addWorkout(CreateWorkoutRequest(day)) }
     }
 
     suspend fun createExercise(request: CreateExerciseRequest): ApiResult<Exercise> {

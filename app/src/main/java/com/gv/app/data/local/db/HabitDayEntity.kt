@@ -23,5 +23,4 @@ data class HabitDayEntity(
     val longestStreak: Int,
     val weightLastKg: String?,
     val weightMeasuredOn: String?,
-    val weightGoalKg: String?,
 )

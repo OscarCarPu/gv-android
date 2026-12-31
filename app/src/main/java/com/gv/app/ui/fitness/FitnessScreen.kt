@@ -84,10 +84,9 @@ fun FitnessScreen(vm: FitnessViewModel = viewModel()) {
                 TextButton(onClick = vm::refresh) { Text("Retry", color = GvColors.Primary) }
             }
             is FitnessUiState.Loaded -> {
-                val current = routine ?: s.overview.workouts.next_routine
                 FitnessContent(
                     overview = s.overview,
-                    routine = current,
+                    routine = routine,
                     onRoutine = vm::selectRoutine,
                     onExercise = { sheet = FitnessSheet.OpenExercise(it.id) },
                     onNewExercise = { sheet = FitnessSheet.NewExercise },
@@ -115,11 +114,11 @@ fun FitnessScreen(vm: FitnessViewModel = viewModel()) {
                         }
                     }
                     FitnessSheet.NewExercise -> ExerciseFormSheet(
-                        routine = current,
+                        routine = routine,
                         saving = saving,
                         onDismiss = { sheet = null },
                         onSave = { name, reps, notes ->
-                            vm.addExercise(current, name, reps, notes) { sheet = null }
+                            vm.addExercise(routine, name, reps, notes) { sheet = null }
                         },
                     )
                     FitnessSheet.BodyWeight -> BodyWeightSheet(
@@ -129,10 +128,9 @@ fun FitnessScreen(vm: FitnessViewModel = viewModel()) {
                         onSave = { day, kg -> vm.addBodyWeight(day, kg) { sheet = null } },
                     )
                     FitnessSheet.Session -> SessionSheet(
-                        initialRoutine = current,
                         saving = saving,
                         onDismiss = { sheet = null },
-                        onSave = { day, r, comment -> vm.logSession(day, r, comment) { sheet = null } },
+                        onSave = { day -> vm.logSession(day) { sheet = null } },
                     )
                     null -> Unit
                 }
@@ -203,8 +201,7 @@ private fun FitnessContent(
                 modifier = Modifier.padding(top = spacing.md),
             ) {
                 ROUTINES.forEach { id ->
-                    val next = id == overview.workouts.next_routine
-                    FilterChip(label = if (next) "$id · next" else id, active = id == routine) { onRoutine(id) }
+                    FilterChip(label = id, active = id == routine) { onRoutine(id) }
                 }
             }
         }

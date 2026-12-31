@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gv.app.domain.model.HabitSource
+import com.gv.app.domain.model.HabitWeight
 import com.gv.app.domain.model.HabitWithLog
 import com.gv.app.ui.fitness.formatKg
 import com.gv.app.ui.theme.GvColors
@@ -66,7 +67,6 @@ fun HabitCard(
     onEdit: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    val hasTargets = hasTarget(habit)
     val period = optimisticPeriodValue(habit, optimistic)
 
     Column(
@@ -88,17 +88,24 @@ fun HabitCard(
             )
         }
 
-        if (habit.source == HabitSource.MANUAL) {
+        if (habit.weight != null) {
+            WeightRow(habit.weight, optimistic, habit.log_value, onSetValue)
+        } else {
             AdjustRow(
                 value = displayValue(habit, optimistic),
                 onAdjust = onAdjust,
                 onSetValue = onSetValue,
             )
-        } else {
-            FitnessValue(habit)
+        }
+        if (habit.source != HabitSource.MANUAL) {
+            Text(
+                text = "Linked to Fitness",
+                style = MaterialTheme.typography.labelMedium,
+                color = GvColors.TextMuted,
+            )
         }
 
-        if (hasTargets) {
+        if (hasProgress(habit, optimistic)) {
             ProgressBar(habit.target_min, habit.target_max, period)
             Text(
                 text = progressText(habit.target_min, habit.target_max, period),
@@ -109,7 +116,7 @@ fun HabitCard(
                 currentStreak = habit.current_streak,
                 longestStreak = habit.longest_streak,
             )
-        } else if (habit.frequency != "daily") {
+        } else if (habit.frequency != "daily" && habit.weight == null) {
             Text(
                 text = "${habit.frequency}: ${formatHabitValue(period)}",
                 style = MaterialTheme.typography.labelMedium,
@@ -171,20 +178,6 @@ private fun AdjustRow(
     onSetValue: (Double) -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    var text by remember(value) { mutableStateOf(formatHabitValue(value)) }
-
-    // A number is committed when typing pauses or the keyboard's Done is pressed — never per
-    // keystroke, which would log "1" on the way to "12". A comma is a decimal point on a phone
-    // set to a Spanish locale.
-    fun commit() {
-        val typed = text.trim().replace(',', '.').toDoubleOrNull() ?: return
-        if (typed != value) onSetValue(typed)
-    }
-    LaunchedEffect(text) {
-        if (text == formatHabitValue(value)) return@LaunchedEffect
-        delay(TYPED_IDLE_MS)
-        commit()
-    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -202,24 +195,7 @@ private fun AdjustRow(
             Icon(Icons.Filled.Remove, contentDescription = "Decrease")
         }
 
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            textStyle = TimerDisplay.copy(textAlign = TextAlign.Center),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
-            modifier = Modifier
-                .width(120.dp)
-                .height(56.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = GvColors.Text,
-                unfocusedTextColor = GvColors.Text,
-                focusedBorderColor = GvColors.Primary,
-                unfocusedBorderColor = GvColors.BorderLight,
-                cursorColor = GvColors.Primary,
-            ),
-        )
+        NumberField(shown = formatHabitValue(value), onCommit = onSetValue)
 
         IconButton(
             onClick = { onAdjust(1.0) },
@@ -234,23 +210,70 @@ private fun AdjustRow(
     }
 }
 
-/** What the fitness domain holds for this habit. It is logged in the Fitness tab, not here. */
+/**
+ * A typed number. It is committed when typing pauses or the keyboard's Done is pressed — never per
+ * keystroke, which would log "1" on the way to "12". A comma is a decimal point on a phone set to
+ * a Spanish locale. Outside [allowed] it is taken as not finished yet.
+ */
 @Composable
-private fun FitnessValue(habit: HabitWithLog) {
-    val weight = habit.weight
-    val figure = if (weight != null) formatKg(weight.last_kg) else formatHabitValue(habit.period_value)
-    val caption = if (weight != null) {
-        listOfNotNull("goal ${formatKg(weight.goal_kg)}", weight.measured_on).joinToString(" · ")
-    } else {
-        periodLabel(habit.frequency)
+private fun NumberField(
+    shown: String,
+    placeholder: String? = null,
+    allowed: ClosedFloatingPointRange<Double> = 0.0..Double.MAX_VALUE,
+    onCommit: (Double) -> Unit,
+) {
+    var text by remember(shown) { mutableStateOf(shown) }
+
+    fun commit() {
+        val typed = text.trim().replace(',', '.').toDoubleOrNull() ?: return
+        if (typed in allowed && typed != shown.toDoubleOrNull()) onCommit(typed)
     }
+    LaunchedEffect(text) {
+        if (text == shown) return@LaunchedEffect
+        delay(TYPED_IDLE_MS)
+        commit()
+    }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        singleLine = true,
+        placeholder = placeholder?.let { { Text(it, color = GvColors.TextMuted) } },
+        textStyle = TimerDisplay.copy(textAlign = TextAlign.Center),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { commit() }),
+        modifier = Modifier
+            .width(120.dp)
+            .height(56.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = GvColors.Text,
+            unfocusedTextColor = GvColors.Text,
+            focusedBorderColor = GvColors.Primary,
+            unfocusedBorderColor = GvColors.BorderLight,
+            cursorColor = GvColors.Primary,
+        ),
+    )
+}
+
+/** The last weight, and a field for the viewed day's weigh-in, which the API saves in Fitness. */
+@Composable
+private fun WeightRow(weight: HabitWeight, optimistic: Double?, logged: Double?, onSetValue: (Double) -> Unit) {
+    val spacing = LocalSpacing.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
     ) {
-        Text(figure, style = TimerDisplay, color = GvColors.Text)
-        Text(caption, style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
-        Text("Logged in Fitness", style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
+        Text(formatKg(optimistic?.toString() ?: weight.last_kg), style = TimerDisplay, color = GvColors.Text)
+        weight.measured_on?.let {
+            Text("weighed $it", style = MaterialTheme.typography.labelMedium, color = GvColors.TextMuted)
+        }
+        NumberField(
+            shown = (optimistic ?: logged)?.let(::formatHabitValue).orEmpty(),
+            placeholder = "kg",
+            allowed = 20.0..400.0,
+            onCommit = onSetValue,
+        )
     }
 }
 
